@@ -1,0 +1,305 @@
+{
+  "info": {
+    "name": "Raízes do Nordeste · fluxo Back-end",
+    "description": "Execute a coleção em ordem contra a API local, usando uma base de demonstração nova.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3000"
+    },
+    {
+      "key": "chave",
+      "value": ""
+    },
+    {
+      "key": "pedidoId",
+      "value": ""
+    },
+    {
+      "key": "codigoRetirada",
+      "value": ""
+    },
+    {
+      "key": "tokenOperador",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Saúde",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('chave', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "02 · Cardápio de Recife",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Unidade REC', () => pm.expect(pm.response.json().unidade).to.eql('REC'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/cardapio?unidade=REC"
+      }
+    },
+    {
+      "name": "03 · Pagamento pendente",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+              "const p = pm.response.json();",
+              "pm.test('Sem código antes de confirmar', () => pm.expect(p.codigoRetirada).to.be.undefined);",
+              "pm.collectionVariables.set('pedidoId', p.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{chave}}",
+            "type": "text"
+          }
+        ],
+        "url": "{{baseUrl}}/api/pedidos",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"unidade\": \"REC\",\n  \"canal\": \"WEB\",\n  \"itens\": [\n    {\n      \"produto\": \"CUS\",\n      \"quantidade\": 1\n    }\n  ],\n  \"simulacao\": \"TIMEOUT\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "04 · Recuperar com a mesma chave",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const p = pm.response.json();",
+              "pm.test('Mesmo pedido', () => pm.expect(p.id).to.eql(pm.collectionVariables.get('pedidoId')));",
+              "pm.test('Confirmado', () => pm.expect(p.status).to.eql('CONFIRMADO'));",
+              "pm.collectionVariables.set('codigoRetirada', p.codigoRetirada);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{chave}}",
+            "type": "text"
+          }
+        ],
+        "url": "{{baseUrl}}/api/pedidos",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"unidade\": \"REC\",\n  \"canal\": \"WEB\",\n  \"itens\": [\n    {\n      \"produto\": \"CUS\",\n      \"quantidade\": 1\n    }\n  ],\n  \"simulacao\": \"TIMEOUT\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "05 · Consultar retirada",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Estado confirmado', () => pm.expect(pm.response.json().status).to.eql('CONFIRMADO'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{baseUrl}}/api/retiradas",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"codigo\": \"{{codigoRetirada}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "06 · Bloquear retirada sem sessão",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/operacao/pedidos/{{pedidoId}}/retirada"
+      }
+    },
+    {
+      "name": "07 · Entrar como operador de Recife",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set('tokenOperador', pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{baseUrl}}/api/sessoes",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"login\": \"loja.rec\",\n  \"senha\": \"somente-demo\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "08 · Confirmar retirada",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Pedido retirado', () => pm.expect(pm.response.json().status).to.eql('RETIRADO'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenOperador}}",
+            "type": "text"
+          }
+        ],
+        "url": "{{baseUrl}}/api/operacao/pedidos/{{pedidoId}}/retirada"
+      }
+    },
+    {
+      "name": "09 · Auditar ação na própria loja",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test('Evento de retirada', () => pm.expect(pm.response.json().some(e => e.evento === 'RETIRADO')).to.be.true);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenOperador}}",
+            "type": "text"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auditoria?unidade=REC"
+      }
+    }
+  ]
+}
